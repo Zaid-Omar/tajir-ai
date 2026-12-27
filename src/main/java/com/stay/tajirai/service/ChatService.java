@@ -2,14 +2,16 @@ package com.stay.tajirai.service;
 
 import com.stay.tajirai.tools.ProductTools;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.stereotype.Service;
 
-import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
+import java.util.List;
+import java.util.stream.Collectors;
 
 
 @Service
@@ -35,13 +37,18 @@ public class ChatService {
             - إذا ما لگيت المنتج، گول ما لگيت المنتج المطلوب.
             - لا تخترع أي معلومات.
             """;
-
+    private final SessionService sessionService;
+    private final QueryRewriteService queryRewriteService;
 
     public ChatService(
             ChatClient.Builder builder,
             SessionService sessionService,
             ProductTools productTools,
-            VectorStore vectorStore) {
+            VectorStore vectorStore,
+            QueryRewriteService queryRewriteService) {
+
+        this.sessionService = sessionService;
+        this.queryRewriteService= queryRewriteService;
 
         this.chatClient = builder
                 .defaultSystem(SYSTEM_PROMPT)
@@ -65,11 +72,27 @@ public class ChatService {
 
     public String chat(String conversationId,String message){
 
+        String history = getHistory(conversationId);
+        String rewrittenMessage= history.isBlank() ? message : queryRewriteService.rewrite(history,message);
+        System.out.println("Original query: " + message);
+        System.out.println("Rewritten query: " + rewrittenMessage);
+
+
         return chatClient.prompt()
                 .user(message)
                 .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .content();
     }
+    public String getHistory(String conversationId){
+        if (sessionService.findById(conversationId) == null){
+            return "";
+        }
+        List<Message> messages= sessionService.getMessages(conversationId);
 
+        return messages.stream()
+                .map(message -> message.getMessageType()
+                + ": " + message.getText())
+                .collect(Collectors.joining("\n"));
+    }
 }
