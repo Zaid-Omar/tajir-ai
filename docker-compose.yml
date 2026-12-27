@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: tajir-ai
+    environment:
+      POSTGRES_DB: tajir-ai
+      POSTGRES_USER: tajir
+      POSTGRES_PASSWORD: tajir123
+    ports:
+      - "5432:5432"
+    volumes:
+      - tajir_data:/var/lib/postgresql/data
+
+volumes:
+  tajir_data:
