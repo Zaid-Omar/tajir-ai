@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
 @Service
 public class ChatService {
 
-    private final ChatClient chatClient;
-    private final SessionService sessionService;
+    private final ChatClient generalChatClient;
+    private final ChatClient ragChatClient;    private final SessionService sessionService;
     private final QueryRewriteService queryRewriteService;
     private final IntentClassificationService intentClassificationService;
     private final ProductQueryService productQueryService;
@@ -55,7 +55,15 @@ public class ChatService {
         this.intentClassificationService = intentClassificationService;
         this.productQueryService = productQueryService;
 
-        this.chatClient = builder
+        this.generalChatClient = builder.clone()
+                .defaultSystem(SYSTEM_PROMPT)
+                .defaultAdvisors(
+                        SessionAdvisors.builder(sessionService)
+                                .build()
+                )
+                .build();
+
+        this.ragChatClient = builder.clone()
                 .defaultSystem(SYSTEM_PROMPT)
                 .defaultAdvisors(
                         SessionAdvisors.builder(sessionService)
@@ -104,11 +112,36 @@ public class ChatService {
                     productQueryService.getAvailability(intent.productName())
             );
 
-            default -> chatClient.prompt()
-                    .user(rewrittenMessage)
-                    .advisors(SessionAdvisors.session(conversationId))
-                    .call()
-                    .content();
+            case PRODUCT_SEARCH, PRODUCT_DETAILS -> {
+                System.out.println("Routing: RAG");
+
+                yield ragChatClient.prompt()
+                        .user(rewrittenMessage)
+                        .advisors(SessionAdvisors.session(conversationId))
+                        .call()
+                        .content();
+            }
+
+            case GENERAL_CHAT -> {
+                System.out.println("Routing: GENERAL_CHAT");
+
+                yield generalChatClient.prompt()
+                        .user(message)
+                        .advisors(SessionAdvisors.session(conversationId))
+                        .call()
+                        .content();
+            }
+            case ORDER_REQUEST -> saveDirectResponse(
+                    conversationId,
+                    message,
+                    "حالياً خدمة الطلبات بعد ما مفعلة."
+            );
+
+            case UNKNOWN -> saveDirectResponse(
+                    conversationId,
+                    message,
+                    "ممكن توضحلي شنو تقصد؟"
+            );
         };
     }
 
